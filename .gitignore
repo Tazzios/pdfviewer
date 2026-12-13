@@ -14,3 +14,6 @@ dist/
 
 # IDE
 .idea/
+
+# PHP CS Fixer
+.php-cs-fixer.cache
