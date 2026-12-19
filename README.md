@@ -75,7 +75,21 @@ You can create this custom field for in article or jdownloads. Note, You can not
 Select viewer. Show the full pdf or only one page as an image.
 >viewer=[pdfjs|pdfimage]
 
-Only jdownloads pdf files can be shown as image. When set to pdfimage by default the first page will beshown set page= to show an other page. Warning; Images will be created with imagick each time the page is loaded. 
+Only jdownloads pdf files can be shown as image. When set to pdfimage by default the first page will beshown set page= to show an other page. Warning; Images are created with imagick each time they are asked for (the browser caches them for a day). 
+
+Many viewers on one page: every pdfjs viewer is a complete pdf.js in its own iframe. Embedded viewers are loaded when they come near the screen (loading=lazy) and a viewer in a popup is loaded when the popup is opened for the first time.
+
+Show more pages as image, optional. page= can be a list and ranges, for example page=1-2,5 shows pages 1, 2 and 5 one at a time with previous and next buttons and "Page X of N" (in order, at most 10 pages, wrong input shows page 1). The images are not in the page: the browser asks for a page when it is shown, with a signed url (made with the secret of the site) that only works for the file, page and width of the tag, and only for published files the visitor may see. Images are cached by the browser.
+>page=1-2,5
+
+The Previous and Next buttons are shown above the image by default. In the plugin settings (Image navigation) they can be above, below or above and below the image, and a tag can overrule that:
+
+>navposition=[top|bottom|both]
+
+While the next page is loading the page that is shown stays in place with a loading indicator on top, and a message appears when a page cannot be loaded.
+
+Size of the image, optional. The embedded image keeps the page proportions (automatic height, width is a maximum); only height= in the tag sets a fixed height. The image is rendered as wide as width= (a number is pixels, between 400 and 1240, because an A4 page at 150 dpi is not wider; a percentage or auto uses 1000 in the page and 1240 in a popup). The popup width and height of the plugin settings are maximums: on a smaller screen the popup is smaller (at most 95% of the screen width and 90% of the screen height), the content fits inside and scrolls when needed. A number is pixels, a percentage is a part of the screen; The default popup size of the plugin settings is 100%: as large as the screen allows (95% of the width, 90% of the height). Installs that already have a number (for example 800) keep it as the maximum. The image in a popup is made to fit, so the whole page is visible without scrolling.
+>width=1600
 
 PDfjs show the page on default with auto size but you can change that with the following parameter
 >zoom=[page-width|page-height|page-fit|auto] (default) 

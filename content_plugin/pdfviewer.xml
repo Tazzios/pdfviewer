@@ -38,8 +38,13 @@
 				<field name="embedwidth" type="text" default="100%" label="PLG_CONTENT_PDFVIEWER_FIELD_EMBEDWIDTH_LABEL" />
 				<field name="embedheight" type="text" default="800" label="PLG_CONTENT_PDFVIEWER_FIELD_EMBEDHEIGHT_LABEL" />
 				<field type="spacer" name="myspacer" label="PLG_CONTENT_PDFVIEWER_SPACER_POPUP" />
-				<field name="popupwidth" type="text" default="800" label="PLG_CONTENT_PDFVIEWER_FIELD_POPUPWIDTH_LABEL" />
-				<field name="popupheight" type="text" default="800" label="PLG_CONTENT_PDFVIEWER_FIELD_POPUPHEIGHT_LABEL" />
+				<field name="popupwidth" type="text" default="100%" label="PLG_CONTENT_PDFVIEWER_FIELD_POPUPWIDTH_LABEL" />
+				<field name="popupheight" type="text" default="100%" label="PLG_CONTENT_PDFVIEWER_FIELD_POPUPHEIGHT_LABEL" />
+				<field name="navposition" type="list" default="top" label="PLG_CONTENT_PDFVIEWER_FIELD_NAVPOSITION_LABEL" description="PLG_CONTENT_PDFVIEWER_FIELD_NAVPOSITION_DESC">
+					<option value="top">PLG_CONTENT_PDFVIEWER_OPTION_NAV_TOP</option>
+					<option value="bottom">PLG_CONTENT_PDFVIEWER_OPTION_NAV_BOTTOM</option>
+					<option value="both">PLG_CONTENT_PDFVIEWER_OPTION_NAV_BOTH</option>
+				</field>
 				<field name="debug" type="radio" default="0" label="PLG_CONTENT_PDFVIEWER_FIELD_DEBUG_LABEL" layout="joomla.form.field.radio.switcher">
 					<option value="0">JOFF</option>
 					<option value="1">JON</option>

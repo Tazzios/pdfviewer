@@ -322,7 +322,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             'style'  => 'embed',
             'sizes'  => [
                 'embed' => ['width' => '100%', 'height' => '800'],
-                'popup' => ['width' => '800', 'height' => '800'],
+                'popup' => ['width' => '100%', 'height' => '100%'],
             ],
         ];
 

@@ -259,9 +259,11 @@ namespace Joomla\CMS {
             return $this->template;
         }
 
+        public array $config = [];
+
         public function get($name, $default = null)
         {
-            return $default;
+            return $this->config[$name] ?? $default;
         }
 
         public function enqueueMessage($msg, $type = 'message')
@@ -306,6 +308,13 @@ namespace Joomla\CMS {
 
         public function getWebAssetManager()
         {
+            return $this;
+        }
+
+        public function addInlineScript($content, $options = [], $attribs = [], $deps = [])
+        {
+            $this->scripts['inline'][] = $content;
+
             return $this;
         }
 

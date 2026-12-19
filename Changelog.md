@@ -1,4 +1,5 @@
 V1.6.3 November 2026  
+New: pdfimage size follows width=, page=1-2,5 shows more pages with previous/next buttons (at most 10), images are loaded when shown with signed urls and the popup is as large as the popup size (default 100% = as large as the screen allows; a number stays a maximum), the page fits in the popup without scrolling, pdf.js viewers outside the screen and in a closed popup are loaded when needed (iframe loading=lazy, popup on opening), page buttons above, below or above and below the image: setting and navposition, loading indicator while a page loads  #60
 Change: added PHP CS Fixer (PSR-12) with composer cs-check/cs-fix and a GitHub workflow #64  
 Fix: editor button dialog looked broken in the frontend with site templates that do not style Joomla dialogs (e.g. Gantry) #56  
 Fix: editor button dialog in the frontend had empty space below the form and a scrollbar #57  
