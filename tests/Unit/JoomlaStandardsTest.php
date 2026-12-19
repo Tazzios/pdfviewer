@@ -117,9 +117,12 @@ final class JoomlaStandardsTest extends TestCase
         }
     }
 
-    public function testContentPluginSubscribesToContentPrepare(): void
+    public function testContentPluginSubscribesToContentPrepareAndAjax(): void
     {
-        $this->assertSame(['onContentPrepare' => 'onContentPrepare'], Pdfviewer::getSubscribedEvents());
+        $this->assertSame(
+            ['onContentPrepare' => 'onContentPrepare', 'onAjaxPdfviewer' => 'onAjaxPdfviewer'],
+            Pdfviewer::getSubscribedEvents()
+        );
     }
 
     public function testContentPluginAcceptsEventWithPositionalArguments(): void

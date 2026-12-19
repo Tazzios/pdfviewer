@@ -43,8 +43,8 @@
 				<field name="embedwidth" type="text" default="100%" label="PLG_EDITORSXTD_PDFVIEWER_FIELD_EMBEDWIDTH_LABEL" description="PLG_EDITORSXTD_PDFVIEWER_FIELD_SIZE_PIXELS_OR_PERCENT_DESC" />
 				<field name="embedheight" type="text" default="800" label="PLG_EDITORSXTD_PDFVIEWER_FIELD_EMBEDHEIGHT_LABEL" description="PLG_EDITORSXTD_PDFVIEWER_FIELD_SIZE_PIXELS_DESC" />
 				<field type="spacer" name="spacer_popup" label="PLG_EDITORSXTD_PDFVIEWER_SPACER_POPUP" />
-				<field name="popupwidth" type="text" default="800" label="PLG_EDITORSXTD_PDFVIEWER_FIELD_POPUPWIDTH_LABEL" description="PLG_EDITORSXTD_PDFVIEWER_FIELD_SIZE_PIXELS_OR_PERCENT_DESC" />
-				<field name="popupheight" type="text" default="800" label="PLG_EDITORSXTD_PDFVIEWER_FIELD_POPUPHEIGHT_LABEL" description="PLG_EDITORSXTD_PDFVIEWER_FIELD_SIZE_PIXELS_DESC" />
+				<field name="popupwidth" type="text" default="100%" label="PLG_EDITORSXTD_PDFVIEWER_FIELD_POPUPWIDTH_LABEL" description="PLG_EDITORSXTD_PDFVIEWER_FIELD_SIZE_PIXELS_OR_PERCENT_DESC" />
+				<field name="popupheight" type="text" default="100%" label="PLG_EDITORSXTD_PDFVIEWER_FIELD_POPUPHEIGHT_LABEL" description="PLG_EDITORSXTD_PDFVIEWER_FIELD_SIZE_PIXELS_OR_PERCENT_DESC" />
 			</fieldset>
 		</fields>
 	</config>

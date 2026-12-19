@@ -39,6 +39,11 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     private const PAGEMODE_VALUES = ['none', 'thumbs', 'bookmarks', 'attachments', 'layers'];
 
     /**
+     * Most pages of one pdf that are shown as image at once (the images are in the page itself).
+     */
+    private const MAX_IMAGE_PAGES = 10;
+
+    /**
      * Load the language file on instantiation.
      *
      * @var boolean
@@ -54,6 +59,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     {
         return [
             'onContentPrepare' => 'onContentPrepare',
+            'onAjaxPdfviewer'  => 'onAjaxPdfviewer',
         ];
     }
 
@@ -175,7 +181,12 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
 
             $page = $tagparameters['page'] ?? '';
 
-            return $this->createPdfImage((int) $jdownloadsid, $page, $height, $width, $style, $linktext);
+            $imageOptions = [
+                'height'      => $tagparameters['height'] ?? '',
+                'navposition' => $this->navigationPosition($tagparameters['navposition'] ?? ''),
+            ];
+
+            return $this->createPdfImage((int) $jdownloadsid, $page, $height, $width, $style, $linktext, $imageOptions);
         }
 
         // pdfjs or default
@@ -201,6 +212,12 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
         $tagparams = preg_replace('/^\p{Z}+|\p{Z}+$/u', '', $raw);
         $tagparams = strip_tags($tagparams);
         $tagparams = str_replace(' =', '=', $tagparams);
+        // A list of pages such as page="1-2,5" contains a comma, which separates the parameters
+        $tagparams = preg_replace_callback(
+            '/\bpage=(["\']?)([\d,;-]+)\1(?=\s|$)/i',
+            static fn (array $m) => 'page=' . str_replace(',', ';', $m[2]),
+            $tagparams
+        );
         $tagparams = preg_replace('~\s+(?=([^"]*"[^"]*")*[^"]*$)~', ',', $tagparams);
         $tagparams = str_replace(' ', '%20', $tagparams);
 
@@ -341,17 +358,21 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             $heightStyle = 'height:' . (int) $height . 'px;';
             $widthStyle  = 'width:' . static::cssSize($width) . ';';
 
-            return '<iframe src="' . $src . '" style="' . $widthStyle . $heightStyle . '" frameborder="0"></iframe>';
+            // Viewers outside the screen are loaded when they come near it, every viewer starts a complete pdf.js
+            return '<iframe src="' . $src . '" loading="lazy" style="' . $widthStyle . $heightStyle
+                . '" frameborder="0"></iframe>';
         }
 
         if ($style === 'popup') {
-            $body = '<iframe width="100%" height="100%" src="' . $src . '" title="' . $linktext
+            // The viewer is loaded when the popup opens (data-src becomes src, see modal())
+            $body = '<iframe width="100%" height="100%" data-src="' . $src . '" title="' . $linktext
                 . '" frameborder="0" allowfullscreen></iframe>';
 
-            return static::modal(
+            return $this->modal(
                 'pdfModal',
                 $linktext,
-                'height:' . (int) $height . 'px;width:' . (int) $width . 'px;',
+                $width,
+                static::popupHeightStyle('height', $height),
                 $body
             );
         }
@@ -364,24 +385,76 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     }
 
     /**
+     * Size of a popup: the setting is a maximum, the screen decides when it is smaller. A number is pixels,
+     * a percentage is a part of the screen.
+     *
+     * @param string $unit vw for a width, vh or dvh for a height
+     */
+    private static function popupSize($value, string $unit, int $screenPercent): string
+    {
+        $value = trim((string) $value, " \t\n\r\0\x0B\"'");
+
+        if (strtolower($value) === 'auto') {
+            $max = '100' . $unit;
+        } elseif (preg_match('/^(\d+)%$/', $value, $m)) {
+            $max = min(100, (int) $m[1]) . $unit;
+        } elseif (ctype_digit($value) && (int) $value > 0) {
+            $max = (int) $value . 'px';
+        } else {
+            $max = '100' . $unit;
+        }
+
+        return 'min(' . $max . ',' . $screenPercent . $unit . ')';
+    }
+
+    /**
+     * Height rule for a popup, with dvh (the visible screen on a phone) for browsers that know it.
+     */
+    private static function popupHeightStyle(string $property, $height): string
+    {
+        return $property . ':' . static::popupSize($height, 'vh', 90) . ';'
+            . $property . ':' . static::popupSize($height, 'dvh', 90) . ';';
+    }
+
+    /**
      * Link that opens a Bootstrap modal with the given body.
      */
-    private static function modal(string $idPrefix, string $linktext, string $contentStyle, string $body): string
-    {
+    private function modal(
+        string $idPrefix,
+        string $linktext,
+        $width,
+        string $contentStyle,
+        string $body,
+        string $bodyStyle = ''
+    ): string {
         $id = $idPrefix . ++self::$instance;
 
         HTMLHelper::_('bootstrap.modal', '.selector', []);
 
+        // A modal inside the article is positioned against a transformed template wrapper, so it moves
+        // to the body, where it is placed on the screen. A viewer in a popup is loaded the first time the
+        // popup opens, opening it again does not load it again.
+        $this->getApplication()->getDocument()->getWebAssetManager()->addInlineScript(
+            'document.addEventListener("DOMContentLoaded",function(){document.querySelectorAll(".pdfviewer-modal")'
+            . '.forEach(function(m){document.body.appendChild(m);});});'
+            . 'document.addEventListener("show.bs.modal",function(e){var f=e.target.querySelector'
+            . '&&e.target.querySelector("iframe[data-src]");if(f){f.src=f.getAttribute("data-src");'
+            . 'f.removeAttribute("data-src");}});',
+            [],
+            [],
+            []
+        );
+
         return '<a data-bs-toggle="modal" data-bs-target="#' . $id . '">' . $linktext . '</a>
-                <div id="' . $id . '" class="modal fade" tabindex="-1">
-                    <div class="modal-dialog" style="transform: translateX(-50%); left: 0px;">
+                <div id="' . $id . '" class="modal fade pdfviewer-modal" tabindex="-1" style="top:0;right:0;left:0;width:100%;margin:0;">
+                    <div class="modal-dialog" style="max-width:none;width:' . static::popupSize($width, 'vw', 95) . ';">
                         <div class="modal-content" style="' . $contentStyle . '">
                             <div class="modal-header">
                                 ' . $linktext . '
                                 <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="'
                                     . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_CLOSE')) . '"></button>
                             </div>
-                            <div class="modal-body">
+                            <div class="modal-body" style="' . $bodyStyle . '">
                                 ' . $body . '
                             </div>
                         </div>
@@ -417,20 +490,28 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     }
 
     /**
-     * Style for an embedded page image. The height is the size of the image and the
-     * width is only a maximum, so the image keeps the aspect ratio of the page and is
-     * never stretched (object-fit covers the case where the maximum width kicks in).
+     * Style for an embedded page image. The width is only a maximum and the height follows the
+     * page proportions, unless the height is set in the tag: then it is a fixed height and
+     * object-fit keeps the image from being stretched.
+     *
+     * mixed $height empty for automatic height, else the height in pixels
      */
     private static function imageEmbedStyle($width, $height): string
     {
-        return 'width:auto;max-width:' . static::cssSize($width) . ';height:' . (int) $height . 'px;'
-            . 'object-fit:contain;';
+        $height = trim((string) $height, " \t\n\r\0\x0B\"'");
+        $css    = 'width:auto;max-width:' . static::cssSize($width) . ';';
+
+        if ((int) $height > 0) {
+            return $css . 'height:' . (int) $height . 'px;object-fit:contain;';
+        }
+
+        return $css . 'height:auto;';
     }
 
     /**
      * Path of a jDownloads file on the server, built from its category tree.
      */
-    private function jdownloadsFilePath(int $fileId): string
+    private function jdownloadsFilePath(int $fileId, bool $checkAccess = false): string
     {
         $uploaddir = ComponentHelper::getParams('com_jdownloads')->get('files_uploaddir');
 
@@ -445,7 +526,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
                 JOIN #__jdownloads_categories c ON c.parent_id = n.id
                 WHERE n.path NOT LIKE concat('%/', c.id, '/%')
             )
-            SELECT REPLACE(path, '/ROOT', '') AS path, file.url_download AS filename
+            SELECT REPLACE(path, '/ROOT', '') AS path, file.url_download AS filename, file.published, file.access
             FROM n
             INNER JOIN #__jdownloads_files AS file ON n.id = file.catid
             WHERE file.id = :fileid";
@@ -459,71 +540,337 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
 
         foreach ((array) $db->setQuery($query)->loadAssocList() as $file) {
             $filelink = $uploaddir . $file['path'] . $file['filename'];
+
+            // The image request must not show files the visitor may not see
+            if ($checkAccess && !static::mayView($file, $this->getApplication()->getIdentity())) {
+                return '';
+            }
         }
 
         return $filelink;
     }
 
     /**
-     * Render a PDF page as an image (requires Imagick and jDownloads)
+     * A file may be shown when it is published and its access level is one of the visitor.
+     *
+     * @param array $file row with published and access
      */
-    private function createPdfImage(int $fileId, $pagenumber, $height, $width, $style, $linktext): string
+    private static function mayView(array $file, $user): bool
     {
-        $filelink   = $this->jdownloadsFilePath($fileId);
-        $pagenumber = max(0, $pagenumber !== '' ? (int) $pagenumber - 1 : 0);
+        if ((int) ($file['published'] ?? 0) !== 1 || !\is_object($user)) {
+            return false;
+        }
 
+        return \in_array((int) ($file['access'] ?? 0), array_map('intval', $user->getAuthorisedViewLevels()), true);
+    }
+
+    /**
+     * Whole number from a tag parameter, kept between a minimum and a maximum.
+     */
+    private static function clamp($value, int $min, int $max, int $default): int
+    {
+        $value = trim((string) $value, " \t\n\r\0\x0B\"'");
+
+        if (!ctype_digit($value)) {
+            return $default;
+        }
+
+        return max($min, min($max, (int) $value));
+    }
+
+    /**
+     * Page indexes (counting from 0) from a page list such as "1-2,5": in order, without
+     * duplicates and at most MAX_IMAGE_PAGES. Anything invalid falls back to the first page.
+     *
+     * @return int[]
+     */
+    private static function parsePageList($value): array
+    {
+        $value = trim((string) $value, " \t\n\r\0\x0B\"'");
+        $pages = [];
+
+        if ($value === '') {
+            return [0];
+        }
+
+        foreach (preg_split('/[,;]/', $value) as $part) {
+            if (preg_match('/^([1-9]\d*)-([1-9]\d*)$/', $part, $m) && (int) $m[2] >= (int) $m[1]) {
+                $last = min((int) $m[2], (int) $m[1] + self::MAX_IMAGE_PAGES - 1);
+
+                for ($page = (int) $m[1]; $page <= $last; $page++) {
+                    $pages[] = $page - 1;
+                }
+            } elseif (preg_match('/^[1-9]\d*$/', $part)) {
+                $pages[] = (int) $part - 1;
+            } else {
+                return [0];
+            }
+        }
+
+        $pages = array_values(array_unique($pages));
+        sort($pages);
+
+        return \array_slice($pages, 0, self::MAX_IMAGE_PAGES);
+    }
+
+    /**
+     * Signature that binds an image request to one file, page and width. Only the plugin can make it
+     * (it uses the secret of the site), so a visitor can only ask for what an article contains.
+     */
+    private function imageToken(int $fileId, int $pageIndex, int $imageWidth): string
+    {
+        $secret = (string) $this->getApplication()->get('secret');
+
+        return hash_hmac('sha256', 'pdfimage|' . $fileId . '|' . $pageIndex . '|' . $imageWidth, $secret);
+    }
+
+    private function isValidImageRequest(int $fileId, int $pageIndex, int $imageWidth, string $token): bool
+    {
+        return $fileId > 0
+            && $pageIndex >= 0 && $pageIndex < 1000
+            && $imageWidth >= 100 && $imageWidth <= 2400
+            && hash_equals($this->imageToken($fileId, $pageIndex, $imageWidth), $token);
+    }
+
+    private function imageUrl(int $fileId, int $pageIndex, int $imageWidth): string
+    {
+        return Uri::base() . 'index.php?' . http_build_query([
+            'option' => 'com_ajax',
+            'plugin' => 'pdfviewer',
+            'group'  => 'content',
+            'format' => 'raw',
+            'id'     => $fileId,
+            'page'   => $pageIndex,
+            'width'  => $imageWidth,
+            'token'  => $this->imageToken($fileId, $pageIndex, $imageWidth),
+        ], '', '&amp;');
+    }
+
+    /**
+     * Event: onAjaxPdfviewer. Gives one page of a jDownloads pdf as jpeg, only when the signed
+     * token from the article matches, so no other file or page can be asked for.
+     */
+    public function onAjaxPdfviewer(EventInterface $event): void
+    {
+        $app   = $this->getApplication();
+        $input = $app->getInput();
+
+        $fileId = $input->getInt('id');
+        $page   = $input->getInt('page');
+        $width  = $input->getInt('width');
+        $token  = $input->getString('token', '');
+        $image  = '';
+
+        if ($this->isValidImageRequest($fileId, $page, $width, $token) && class_exists('Imagick')) {
+            $filelink = $this->jdownloadsFilePath($fileId, true);
+
+            if ($filelink !== '') {
+                try {
+                    $image = static::renderPage($filelink, $page, $width);
+                } catch (\Exception $ex) {
+                    $image = '';
+                }
+            }
+        }
+
+        if ($image === '') {
+            http_response_code(404);
+            echo '';
+        } else {
+            // The url is signed, so the image of a url never changes
+            header('Content-Type: image/jpeg');
+            header('Cache-Control: public, max-age=86400');
+            echo $image;
+        }
+
+        $app->close();
+    }
+
+    /**
+     * Render one page of a PDF as jpeg (requires Imagick)
+     *
+     * @throws \Exception when the page cannot be converted
+     */
+    private static function renderPage(string $filelink, int $pageIndex, int $imageWidth): string
+    {
+        $imgk = new \Imagick();
+        $imgk->setResolution(150, 150);
+        $imgk->readImage("{$filelink}[{$pageIndex}]");
+        $imgk->scaleImage($imageWidth, 0);
+        $imgk->setImageFormat('jpeg');
+        $imgk->setImageCompressionQuality(75);
+        $img = $imgk->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
+        $imgk->clear();
+
+        return (string) $img;
+    }
+
+    /**
+     * Where the previous/next buttons are shown: the tag parameter, else the plugin setting, else top
+     */
+    private function navigationPosition($tagValue): string
+    {
+        $allowed = ['top', 'bottom', 'both'];
+        $value   = strtolower(trim((string) $tagValue, " \t\n\r\0\x0B\"'"));
+
+        if (\in_array($value, $allowed, true)) {
+            return $value;
+        }
+
+        $setting = strtolower((string) $this->params->get('navposition', 'top'));
+
+        return \in_array($setting, $allowed, true) ? $setting : 'top';
+    }
+
+    /**
+     * Pages one at a time with previous/next buttons. The page that is shown stays in place while the next
+     * one loads, with a loading indicator on top, so the layout does not jump.
+     */
+    private static function imageNavigation(array $urls, string $imgStyle, string $position = 'top'): string
+    {
+        $id       = 'pdfimg' . ++self::$instance;
+        $controls = static function (string $margin) {
+            return '<div class="pdfimage_nav_controls" style="text-align:center;' . $margin . '">'
+                . '<button type="button" class="btn btn-secondary btn-sm pdfimage_prev">'
+                . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_PREVIOUS')) . '</button> '
+                . '<span class="pdfimage_status" data-template="'
+                . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_PAGE_X_OF_Y')) . '"></span> '
+                . '<button type="button" class="btn btn-secondary btn-sm pdfimage_next">'
+                . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_NEXT')) . '</button></div>';
+        };
+
+        $html = '<div id="' . $id . '" class="pdfimage_navigation">'
+            . ($position !== 'bottom' ? $controls('margin-bottom:.5rem;') : '')
+            . '<div class="pdfimage_stage" style="position:relative;" aria-busy="false" aria-live="polite">';
+
+        foreach ($urls as $index => $url) {
+            $html .= '<img class="pdfimage_page" alt="" ' . ($index === 0 ? 'src="' . $url . '"' : 'hidden')
+                . ' data-src="' . $url . '" style="' . $imgStyle . '">';
+        }
+
+        $html .= '<div class="pdfimage_loading" role="status" style="display:none;position:absolute;top:0;right:0;'
+            . 'bottom:0;left:0;align-items:center;justify-content:center;gap:.5rem;background:rgba(128,128,128,.25);">'
+            . '<style>@keyframes pdfimage-spin{to{transform:rotate(360deg)}}</style>'
+            . '<span style="display:inline-block;width:1.5rem;height:1.5rem;border:.2em solid currentColor;'
+            . 'border-right-color:transparent;border-radius:50%;animation:pdfimage-spin .75s linear infinite;"></span>'
+            . '<span>' . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_LOADING')) . '</span></div></div>'
+            . '<div class="pdfimage_error alert alert-danger" role="alert" hidden>'
+            . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_PAGE_LOAD_FAILED')) . '</div>'
+            . ($position !== 'top' ? $controls('margin-top:.5rem;') : '')
+            . '</div>';
+
+        $script = 'var r=document.getElementById("' . $id . '"),p=r.querySelectorAll(".pdfimage_page"),'
+            . 's=r.querySelectorAll(".pdfimage_status"),b=r.querySelectorAll(".pdfimage_prev"),'
+            . 'n=r.querySelectorAll(".pdfimage_next"),l=r.querySelector(".pdfimage_loading"),'
+            . 'e=r.querySelector(".pdfimage_error"),g=r.querySelector(".pdfimage_stage"),c=0,w=false;'
+            . 'function ui(){var i,t=s[0].getAttribute("data-template").replace("%d",c+1).replace("%d",p.length);'
+            . 'for(i=0;i<p.length;i++){p[i].hidden=i!==c;}'
+            . 'for(i=0;i<s.length;i++){s[i].textContent=t;}'
+            . 'for(i=0;i<b.length;i++){b[i].disabled=w||c===0;n[i].disabled=w||c===p.length-1;}'
+            . 'l.style.display=w?"flex":"none";}'
+            . 'function done(i,ok){w=false;g.setAttribute("aria-busy","false");'
+            . 'if(ok){c=i;e.hidden=true;}else{p[i].removeAttribute("src");e.hidden=false;}ui();}'
+            . 'function go(i){if(w||i<0||i>=p.length){return;}var t=p[i];'
+            . 'if(t.getAttribute("src")&&t.complete&&t.naturalWidth){c=i;e.hidden=true;ui();return;}'
+            . 'w=true;g.setAttribute("aria-busy","true");e.hidden=true;ui();'
+            . 't.onload=function(){t.onload=t.onerror=null;done(i,true);};'
+            . 't.onerror=function(){t.onload=t.onerror=null;done(i,false);};'
+            . 'if(!t.getAttribute("src")){t.setAttribute("src",t.getAttribute("data-src"));}}'
+            . 'for(var i=0;i<b.length;i++){b[i].addEventListener("click",function(){go(c-1);});'
+            . 'n[i].addEventListener("click",function(){go(c+1);});}'
+            . 'go(0);';
+
+        return $html . '<script>(function(){' . $script . '})();</script>';
+    }
+
+    /**
+     * Render PDF pages as images (requires Imagick and jDownloads)
+     *
+     * @param array $options height (only when set in the tag) and navposition (top, bottom or both)
+     */
+    private function createPdfImage(
+        int $fileId,
+        $pagelist,
+        $height,
+        $width,
+        $style,
+        $linktext,
+        array $options = []
+    ): string {
         if (!class_exists('Imagick')) {
             return Text::_('PLG_CONTENT_PDFVIEWER_IMAGE_NEEDS_IMAGICK');
         }
 
-        $imgk = new \Imagick();
-        $imgk->setResolution(150, 150);
+        return $this->pdfImageHtml($fileId, static::parsePageList($pagelist), $height, $width, $style, $linktext, $options);
+    }
 
-        try {
-            $imgk->readImage("{$filelink}[{$pagenumber}]");
-        } catch (\Exception $ex) {
-            // Do not show the server path to visitors, only in debug mode
-            $message = Text::sprintf('PLG_CONTENT_PDFVIEWER_IMAGE_CONVERT_FAILED', $pagenumber + 1);
+    /**
+     * Html for the chosen pages. The images themselves are asked for by the browser when they are shown.
+     *
+     * @param int[] $pages page indexes, counting from 0
+     */
+    private function pdfImageHtml(
+        int $fileId,
+        array $pages,
+        $height,
+        $width,
+        $style,
+        $linktext,
+        array $options = []
+    ): string {
+        // The image is made as wide as the width (a number is pixels, at most 1240: an A4 page at 150 dpi
+        // is not wider). A percentage or auto follows the screen, then the image is large in a popup
+        $pixels     = ctype_digit(trim((string) $width, " \t\n\r\0\x0B\"'")) ? (int) $width : 0;
+        $imageWidth = static::clamp(
+            $pixels > 0 ? ($style === 'popup' ? $pixels - 40 : $pixels) : ($style === 'popup' ? 1240 : 1000),
+            400,
+            1240,
+            1000
+        );
+        $urls       = array_map(fn ($page) => $this->imageUrl($fileId, $page, $imageWidth), $pages);
 
-            if ($this->getApplication()->get('debug')) {
-                $message .= '<br> '
-                    . Text::sprintf('PLG_CONTENT_PDFVIEWER_IMAGE_CHECK_FILELINK', static::escape($filelink));
-            }
-
-            return $message;
-        }
-
-        if ($style === 'popup') {
-            $imgk->scaleImage(max(100, (int) $width - 40), 0);
-        } else {
-            $imgk->scaleImage(1000, 0);
-        }
-
-        $imgk->setImageFormat('jpeg');
-        $img = $imgk->mergeImageLayers(\Imagick::LAYERMETHOD_FLATTEN);
-        $imgk->clear();
-
-        $imgBase64 = base64_encode($img);
+        $imgTag = static function (string $url, string $imgStyle, string $class = '') {
+            return '<img src="' . $url . '" alt="" style="' . $imgStyle . '"'
+                . ($class !== '' ? ' class="' . $class . '"' : '') . '>';
+        };
 
         if ($style === 'embed') {
-            return '<img src="data:image/jpg;base64,' . $imgBase64 . '" style="'
-                . static::imageEmbedStyle($width, $height) . '" class="pdfimage_embed_image">';
+            $imgStyle = static::imageEmbedStyle($width, $options['height'] ?? '');
+
+            if (\count($urls) > 1) {
+                return static::imageNavigation($urls, $imgStyle, $options['navposition'] ?? 'top');
+            }
+
+            return $imgTag($urls[0], $imgStyle, 'pdfimage_embed_image');
         }
 
         $linktext = static::escape((string) $linktext);
 
         if ($style === 'popup') {
-            return static::modal(
+            // The whole page fits in the popup (room for the header, the buttons and the padding), so there is
+            // nothing to scroll; the body still scrolls on a very small screen
+            $position = $options['navposition'] ?? 'top';
+            $room     = \count($urls) > 1 ? ($position === 'both' ? '13rem' : '10rem') : '7rem';
+            $imgStyle = 'display:block;max-width:100%;width:auto;height:auto;margin:0 auto;object-fit:contain;'
+                . 'max-height:calc(' . static::popupSize($height, 'vh', 90) . ' - ' . $room . ');'
+                . 'max-height:calc(' . static::popupSize($height, 'dvh', 90) . ' - ' . $room . ');';
+            $body     = \count($urls) > 1
+                ? static::imageNavigation($urls, $imgStyle, $position)
+                : $imgTag($urls[0], $imgStyle);
+
+            // The popup is as large as the popup settings and its body scrolls
+            return $this->modal(
                 'imgModal',
                 $linktext,
-                'max-height:' . (int) $height . 'px;max-width:' . (int) $width . 'px;',
-                '<img src="data:image/jpg;base64,' . $imgBase64 . '" >'
+                $width,
+                static::popupHeightStyle('max-height', $height),
+                $body,
+                'overflow-y:auto;'
             );
         }
 
         if ($style === 'new') {
-            return '<a class="pdfviewer_button" target="_blank" href="data:image/jpg;base64,' . $imgBase64 . '">'
-                . $linktext . '</a>';
+            return '<a class="pdfviewer_button" target="_blank" href="' . $urls[0] . '">' . $linktext . '</a>';
         }
 
         return '';
