@@ -74,7 +74,8 @@ final class JoomlaStandardsTest extends TestCase
             $code .= file_get_contents($root . '/tmpl/default.php');
         }
 
-        preg_match_all('/\b' . preg_quote($prefix, '/') . '[A-Z0-9_]+/', $code, $keys);
+        // A key ending in "_" is the start of a key that is built at runtime
+        preg_match_all('/\b' . preg_quote($prefix, '/') . '[A-Z0-9_]+(?<!_)(?![A-Z0-9_])/', $code, $keys);
         $this->assertNotEmpty($keys[0]);
 
         foreach (array_unique($keys[0]) as $key) {

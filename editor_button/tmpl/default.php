@@ -55,12 +55,21 @@ $hasJd    = is_array($files) && count($files) > 0;
             <div class="pdfviewer-xtd-column">
                 <?php if ($hasJd) : ?>
                     <div class="mb-3" id="pdfviewer-jd-group">
-                        <label class="form-label" for="pdfviewer-jdownloadsid"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_JDOWNLOADS_FILE')); ?></label>
-                        <select class="form-select" id="pdfviewer-jdownloadsid">
-                            <?php foreach ($files as $file) : ?>
-                                <option value="<?php echo (int) $file['id']; ?>"><?php echo $e($file['title']); ?></option>
+                        <label class="form-label" for="pdfviewer-jdsearch"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_JDOWNLOADS_FILE')); ?></label>
+                        <input class="form-control" type="search" id="pdfviewer-jdsearch" autocomplete="off"
+                            placeholder="<?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_JDOWNLOADS_SEARCH')); ?>">
+                        <div class="pdfviewer-xtd-files" id="pdfviewer-jdownloadsid" role="radiogroup"
+                            aria-label="<?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_JDOWNLOADS_FILE')); ?>">
+                            <?php foreach ($files as $i => $file) : ?>
+                                <label class="pdfviewer-xtd-file">
+                                    <input type="radio" name="jdownloadsid" value="<?php echo (int) $file['id']; ?>"
+                                        data-title="<?php echo $e($file['title']); ?>"<?php echo $i === 0 ? ' checked' : ''; ?>>
+                                    <span class="pdfviewer-xtd-file-title"><?php echo $e($file['title']); ?></span>
+                                    <span class="pdfviewer-xtd-file-meta"><?php echo $e(implode(' · ', array_filter([$file['category'], $file['date'], $file['filename']]))); ?></span>
+                                </label>
                             <?php endforeach; ?>
-                        </select>
+                        </div>
+                        <div class="form-text" id="pdfviewer-jdempty" hidden><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_JDOWNLOADS_NO_MATCH')); ?></div>
                     </div>
                 <?php endif; ?>
 
@@ -118,7 +127,29 @@ $hasJd    = is_array($files) && count($files) > 0;
 
                 <div class="mb-3" id="pdfviewer-page-group">
                     <label class="form-label" for="pdfviewer-page"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_PAGE')); ?></label>
-                    <input class="form-control" type="number" id="pdfviewer-page" min="1">
+                    <input class="form-control" type="text" inputmode="numeric" id="pdfviewer-page">
+                    <div class="form-text" id="pdfviewer-page-hint"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_PAGE_HINT')); ?></div>
+                </div>
+
+                <div id="pdfviewer-pdfimage-group">
+                    <div class="mb-3">
+                        <label class="form-label" for="pdfviewer-navposition"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_NAVPOSITION')); ?></label>
+                        <select class="form-select" id="pdfviewer-navposition">
+                            <option value="default" selected><?php echo $e(Text::sprintf('PLG_EDITORSXTD_PDFVIEWER_DEFAULT_VALUE', Text::_('PLG_EDITORSXTD_PDFVIEWER_NAV_' . strtoupper($content['navposition'])))); ?></option>
+                            <option value="top"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_NAV_TOP')); ?></option>
+                            <option value="bottom"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_NAV_BOTTOM')); ?></option>
+                            <option value="both"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_NAV_BOTH')); ?></option>
+                        </select>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label" for="pdfviewer-pagenumber"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_PAGENUMBER')); ?></label>
+                        <select class="form-select" id="pdfviewer-pagenumber">
+                            <option value="default" selected><?php echo $e(Text::sprintf('PLG_EDITORSXTD_PDFVIEWER_DEFAULT_VALUE', Text::_('PLG_EDITORSXTD_PDFVIEWER_PAGENUMBER_' . strtoupper($content['pagenumber'])))); ?></option>
+                            <option value="count"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_PAGENUMBER_COUNT')); ?></option>
+                            <option value="pdfpage"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_PAGENUMBER_PDFPAGE')); ?></option>
+                        </select>
+                        <div class="form-text"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_PAGENUMBER_HINT')); ?></div>
+                    </div>
                 </div>
 
                 <div id="pdfviewer-pdfjs-group">
