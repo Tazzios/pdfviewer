@@ -165,8 +165,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
         $displayData = [
             'editor'          => preg_replace('#[^A-Z0-9\-\_\[\]]#i', '', (string) $input->getCmd('e_name', '')),
             'jdownloadsFiles' => $this->getJdownloadsFiles(),
-            'content'         => $content = $this->getContentDefaults(),
-            'defaults'        => $this->getButtonDefaults($content),
+            'content'         => $this->getContentDefaults(),
         ];
 
         $app->getDocument()->getWebAssetManager()
@@ -297,27 +296,16 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             $params = $plugin->params instanceof Registry ? $plugin->params : new Registry($plugin->params);
         }
 
-        return static::normaliseDefaults($params, static::normaliseDefaults(new Registry(), null));
-    }
-
-    /**
-     * Defaults of this button, set in its plugin settings. Empty settings
-     * fall back to the content plugin.
-     *
-     * @return  array{viewer: string, style: string, sizes: array}
-     */
-    public function getButtonDefaults(?array $contentDefaults = null): array
-    {
-        return static::normaliseDefaults($this->params, $contentDefaults ?? $this->getContentDefaults());
+        return static::normaliseDefaults($params);
     }
 
     /**
      * Reads viewer, style and the embed/popup sizes from plugin parameters.
-     * Unknown or empty values take the fallback (or the built-in defaults).
+     * Unknown or empty values take the built-in defaults.
      */
-    private static function normaliseDefaults(Registry $params, ?array $fallback): array
+    private static function normaliseDefaults(Registry $params): array
     {
-        $fallback ??= [
+        $fallback = [
             'viewer' => 'pdfjs',
             'style'  => 'embed',
             'sizes'  => [

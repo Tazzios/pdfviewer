@@ -8,8 +8,8 @@ const { buildTag, insertInEditor } = require(path.join(__dirname, '../../editor_
 
 const sizes = (ew, eh, pw, ph) => ({ embed: { width: ew, height: eh }, popup: { width: pw, height: ph } });
 const plain = { viewer: 'pdfjs', style: 'embed', sizes: sizes('100%', '800', '800', '800') };
-// Button and content plugin with the same (shipped) defaults
-const defaults = { button: plain, content: plain };
+// Content plugin with the shipped defaults
+const defaults = { content: plain };
 const form = (values) => Object.assign({
   source: 'file', jdownloadsid: '', file: '', viewer: 'default', style: 'default',
   width: '', height: '', linktext: '', search: '', phrase: false, page: '',
@@ -30,24 +30,18 @@ test('spaces in a link become %20', () => {
 
 test('link gets viewer=pdfjs when the content plugin uses pdfimage', () => {
   const content = { ...plain, viewer: 'pdfimage' };
-  assert.equal(buildTag(form({ file: '/a.pdf' }), { button: content, content }), '{pdfviewer file=/a.pdf viewer=pdfjs}');
+  assert.equal(buildTag(form({ file: '/a.pdf' }), { content }), '{pdfviewer file=/a.pdf viewer=pdfjs}');
 });
 
-test('button defaults are written when they differ from the content plugin', () => {
-  const button = { viewer: 'pdfimage', style: 'popup', sizes: sizes('100%', '800', '90%', '600') };
-  const tag = buildTag(form({ source: 'jdownloads', jdownloadsid: '4', linktext: 'Read' }), { button, content: plain });
-  assert.equal(tag, '{pdfviewer jdownloadsid=4 viewer=pdfimage style=popup height=600 width=90% linktext="Read"}');
-});
-
-test('button size is used for the chosen style', () => {
-  const button = { ...plain, sizes: sizes('75%', '500', '800', '800') };
-  assert.equal(buildTag(form({ file: '/a.pdf' }), { button, content: plain }), '{pdfviewer file=/a.pdf height=500 width=75%}');
-  assert.equal(buildTag(form({ file: '/a.pdf', style: 'popup' }), { button, content: plain }), '{pdfviewer file=/a.pdf style=popup}');
+test('content plugin settings are not repeated in the tag', () => {
+  const content = { viewer: 'pdfimage', style: 'popup', sizes: sizes('100%', '800', '90%', '600') };
+  const tag = buildTag(form({ source: 'jdownloads', jdownloadsid: '4', linktext: 'Read' }), { content });
+  assert.equal(tag, '{pdfviewer jdownloadsid=4 linktext="Read"}');
 });
 
 test('values equal to the content plugin are left out', () => {
   const content = { viewer: 'pdfjs', style: 'popup', sizes: sizes('100%', '800', '900', '700') };
-  const tag = buildTag(form({ file: '/a.pdf', style: 'popup', width: '900', height: '700' }), { button: plain, content });
+  const tag = buildTag(form({ file: '/a.pdf', style: 'popup', width: '900', height: '700' }), { content });
   assert.equal(tag, '{pdfviewer file=/a.pdf}');
 });
 

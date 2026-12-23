@@ -27,25 +27,24 @@
   };
 
   /**
-   * Fills missing settings so buildTag always has a button and a content set.
+   * Fills missing settings so buildTag always has the content plugin settings.
    */
   function normalise(settings) {
     var s = settings || {};
-    var content = s.content || BUILTIN;
-    return { button: s.button || content, content: content };
+    return { content: s.content || BUILTIN };
   }
 
   /**
    * Builds the {pdfviewer ...} tag.
    *
-   * "default" in the form means the default of this button. A parameter is
-   * only written to the tag when it differs from the content plugin setting,
-   * because that is what the content plugin uses when it is left out.
+   * "default" in the form means the content plugin setting. A parameter is
+   * only written to the tag when it differs from that setting, because that is
+   * what the content plugin uses when it is left out.
    *
    * @param {object} v         Form values: source, jdownloadsid, file, viewer, style,
    *                           width, height, linktext, search, phrase, page, zoom, pagemode
-   * @param {object} settings  { button: {...}, content: {...} }, each with viewer, style
-   *                           and sizes.embed/popup.width/height
+   * @param {object} settings  { content: {...} } with viewer, style and
+   *                           sizes.embed/popup.width/height
    * @return {string}
    */
   function buildTag(v, settings) {
@@ -62,19 +61,19 @@
     }
 
     // A link can only be shown with pdf.js
-    var viewer = isJd ? (v.viewer === 'default' ? s.button.viewer : v.viewer) : 'pdfjs';
+    var viewer = isJd ? (v.viewer === 'default' ? s.content.viewer : v.viewer) : 'pdfjs';
     if (viewer !== s.content.viewer) {
       parts.push('viewer=' + viewer);
     }
 
-    var style = v.style === 'default' ? s.button.style : v.style;
+    var style = v.style === 'default' ? s.content.style : v.style;
     if (style !== s.content.style) {
       parts.push('style=' + style);
     }
 
     if (style !== 'new') {
       ['height', 'width'].forEach(function (dimension) {
-        var value = size(v[dimension]) || size(s.button.sizes[style][dimension]);
+        var value = size(v[dimension]);
         if (value && value !== s.content.sizes[style][dimension]) {
           parts.push(dimension + '=' + value);
         }
@@ -202,13 +201,13 @@
     function refresh() {
       var v = values();
       var isJd = v.source === 'jdownloads';
-      var viewer = isJd ? (v.viewer === 'default' ? settings.button.viewer : v.viewer) : 'pdfjs';
-      var style = v.style === 'default' ? settings.button.style : v.style;
+      var viewer = isJd ? (v.viewer === 'default' ? settings.content.viewer : v.viewer) : 'pdfjs';
+      var style = v.style === 'default' ? settings.content.style : v.style;
 
       // Show the default size of this style as placeholder
       if (style !== 'new') {
-        $('width').placeholder = settings.button.sizes[style].width;
-        $('height').placeholder = settings.button.sizes[style].height;
+        $('width').placeholder = settings.content.sizes[style].width;
+        $('height').placeholder = settings.content.sizes[style].height;
       }
 
       // Use the jDownloads title as link text, unless the user typed one
