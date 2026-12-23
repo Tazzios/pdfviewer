@@ -7,8 +7,8 @@
  * @license    GNU General Public License version 3 or later
  *
  * @var  array  $displayData  editor, jdownloadsFiles (array|null),
- *                            defaults (button settings) and content (content plugin settings),
- *                            each with viewer, style and sizes
+ *                            content (content plugin settings: viewer, style,
+ *                            navposition, pagenumber and sizes)
  */
 
 \defined('_JEXEC') or die;
@@ -19,10 +19,9 @@ $e = static fn ($value): string => htmlspecialchars((string) $value, ENT_QUOTES,
 
 $editor   = $displayData['editor'];
 $files    = $displayData['jdownloadsFiles'];
-$defaults = $displayData['defaults'];
 $content  = $displayData['content'];
 $settings = json_encode(
-    ['button' => $defaults, 'content' => $content],
+    ['content' => $content],
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
 );
 $hasJd    = is_array($files) && count($files) > 0;
@@ -82,7 +81,7 @@ $hasJd    = is_array($files) && count($files) > 0;
                 <div class="mb-3" id="pdfviewer-viewer-group">
                     <label class="form-label" for="pdfviewer-viewer"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_VIEWER')); ?></label>
                     <select class="form-select" id="pdfviewer-viewer">
-                        <option value="default" selected><?php echo $e(Text::sprintf('PLG_EDITORSXTD_PDFVIEWER_DEFAULT_VALUE', $defaults['viewer'])); ?></option>
+                        <option value="default" selected><?php echo $e(Text::sprintf('PLG_EDITORSXTD_PDFVIEWER_DEFAULT_VALUE', $content['viewer'])); ?></option>
                         <option value="pdfjs">pdfjs</option>
                         <option value="pdfimage">pdfimage</option>
                     </select>
@@ -91,7 +90,7 @@ $hasJd    = is_array($files) && count($files) > 0;
                 <div class="mb-3">
                     <label class="form-label" for="pdfviewer-style"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_STYLE')); ?></label>
                     <select class="form-select" id="pdfviewer-style">
-                        <option value="default" selected><?php echo $e(Text::sprintf('PLG_EDITORSXTD_PDFVIEWER_DEFAULT_VALUE', $defaults['style'])); ?></option>
+                        <option value="default" selected><?php echo $e(Text::sprintf('PLG_EDITORSXTD_PDFVIEWER_DEFAULT_VALUE', $content['style'])); ?></option>
                         <option value="embed"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_STYLE_EMBED')); ?></option>
                         <option value="popup"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_STYLE_POPUP')); ?></option>
                         <option value="new"><?php echo $e(Text::_('PLG_EDITORSXTD_PDFVIEWER_STYLE_NEW')); ?></option>

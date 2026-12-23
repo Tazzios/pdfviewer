@@ -6,6 +6,7 @@ Change: pdfimage images are loaded when shown and the popup fits the screen #60
 Change: pdf.js viewers outside the screen or in a closed popup are loaded when needed  
 Fix: editor button dialog became too high when animations are turned off  
 Change: added PHP CS Fixer (PSR-12) with composer cs-check/cs-fix and a GitHub workflow  
+Change: the editor button has no own settings anymore, the dialog uses the settings of the content plugin  
 
 V1.6.3 November 2026  
 Fix: editor button dialog looked broken in the frontend with site templates that do not style Joomla dialogs (e.g. Gantry) #56  

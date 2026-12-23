@@ -35,12 +35,11 @@
   };
 
   /**
-   * Fills missing settings so buildTag always has a button and a content set.
+   * Fills missing settings so buildTag always has the content plugin settings.
    */
   function normalise(settings) {
     var s = settings || {};
-    var content = s.content || BUILTIN;
-    return { button: s.button || content, content: content, siteUrl: s.siteUrl || '' };
+    return { content: s.content || BUILTIN, siteUrl: s.siteUrl || '' };
   }
 
   /**
@@ -50,7 +49,7 @@
     if (v.source !== 'jdownloads') {
       return v.viewer === 'pdfimage' && !isExternal(v.file, s.siteUrl) ? 'pdfimage' : 'pdfjs';
     }
-    return v.viewer === 'default' ? s.button.viewer : v.viewer;
+    return v.viewer === 'default' ? s.content.viewer : v.viewer;
   }
 
   /**
@@ -75,16 +74,16 @@
   /**
    * Builds the {pdfviewer ...} tag.
    *
-   * "default" in the form means the default of this button. A parameter is
-   * only written to the tag when it differs from the content plugin setting,
-   * because that is what the content plugin uses when it is left out. A viewer
-   * or style chosen in the form is always written.
+   * "default" in the form means the content plugin setting. A parameter is
+   * only written to the tag when it differs from that setting, because that is
+   * what the content plugin uses when it is left out. A viewer or style chosen
+   * in the form is always written.
    *
    * @param {object} v         Form values: source, jdownloadsid, file, viewer, style,
    *                           width, height, linktext, search, phrase, page, navposition,
    *                           pagenumber, zoom, pagemode
-   * @param {object} settings  { button: {...}, content: {...} }, each with viewer, style
-   *                           and sizes.embed/popup.width/height
+   * @param {object} settings  { content: {...} } with viewer, style and
+   *                           sizes.embed/popup.width/height
    * @return {string}
    */
   function buildTag(v, settings) {
@@ -105,14 +104,14 @@
       parts.push('viewer=' + viewer);
     }
 
-    var style = v.style === 'default' ? s.button.style : v.style;
-    if (v.style !== 'default' || style !== s.content.style) {
+    var style = v.style === 'default' ? s.content.style : v.style;
+    if (v.style !== 'default') {
       parts.push('style=' + style);
     }
 
     if (style !== 'new') {
       ['height', 'width'].forEach(function (dimension) {
-        var value = size(v[dimension]) || size(s.button.sizes[style][dimension]);
+        var value = size(v[dimension]);
         if (value && value !== s.content.sizes[style][dimension]) {
           parts.push(dimension + '=' + value);
         }
@@ -256,7 +255,7 @@
         }
       }
       if (defaultOption) {
-        defaultOption.textContent = defaultText.replace(settings.button.viewer, isFile ? 'pdfjs' : settings.button.viewer);
+        defaultOption.textContent = defaultText.replace(settings.content.viewer, isFile ? 'pdfjs' : settings.content.viewer);
       }
     }
 
@@ -308,12 +307,12 @@
       var v = values();
       var isJd = v.source === 'jdownloads';
       var viewer = viewerFor(v, settings);
-      var style = v.style === 'default' ? settings.button.style : v.style;
+      var style = v.style === 'default' ? settings.content.style : v.style;
 
       // Show the default size of this style as placeholder
       if (style !== 'new') {
-        $('width').placeholder = settings.button.sizes[style].width;
-        $('height').placeholder = settings.button.sizes[style].height;
+        $('width').placeholder = settings.content.sizes[style].width;
+        $('height').placeholder = settings.content.sizes[style].height;
       }
 
       // Use the jDownloads title as link text, unless the user typed one

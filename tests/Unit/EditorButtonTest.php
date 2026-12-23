@@ -289,19 +289,15 @@ final class EditorButtonTest extends TestCase
         return json_decode(html_entity_decode($m[1], ENT_QUOTES, 'UTF-8'), true);
     }
 
-    public function testButtonDefaultsAreShownInDialog(): void
+    public function testContentPluginSettingsAreShownInDialog(): void
     {
-        $params = ['viewer' => 'pdfimage', 'style' => 'popup', 'popupwidth' => '90%', 'popupheight' => '600'];
+        PluginHelper::$plugins['content/pdfviewer'] = (object) ['params' => '{"viewer":"pdfimage","style":"popup"}'];
 
-        $html     = $this->plugin(TestUser::editor(), $this->validRequest(), [], $params)->renderDialog();
-        $settings = $this->dialogSettings($html);
+        $html = $this->plugin(TestUser::editor(), $this->validRequest())->renderDialog();
 
         $this->assertStringContainsString('default (pdfimage)', $html);
         $this->assertStringContainsString('default (popup)', $html);
-        $this->assertSame('pdfimage', $settings['button']['viewer']);
-        $this->assertSame('popup', $settings['button']['style']);
-        $this->assertSame(['width' => '90%', 'height' => '600'], $settings['button']['sizes']['popup']);
-        $this->assertSame(['width' => '100%', 'height' => '800'], $settings['button']['sizes']['embed']);
+        $this->assertSame(['content'], array_keys($this->dialogSettings($html)));
     }
 
     public function testContentPluginSettingsAreGivenToTheScript(): void
@@ -318,16 +314,6 @@ final class EditorButtonTest extends TestCase
         $this->assertSame('70%', $settings['content']['sizes']['popup']['width']);
     }
 
-    public function testEmptyButtonSettingsFallBackToContentPlugin(): void
-    {
-        PluginHelper::$plugins['content/pdfviewer'] = (object) ['params' => '{"style":"New","embedwidth":"640"}'];
-
-        $defaults = $this->plugin(TestUser::editor(), [], [], ['style' => '', 'embedwidth' => ''])->getButtonDefaults();
-
-        $this->assertSame('new', $defaults['style']);
-        $this->assertSame('640', $defaults['sizes']['embed']['width']);
-    }
-
     public function testInvalidSettingsFallBack(): void
     {
         PluginHelper::$plugins['content/pdfviewer'] = (object) ['params' => '{"viewer":"evil\\"","style":"x","embedwidth":"1px;x"}'];
@@ -341,20 +327,19 @@ final class EditorButtonTest extends TestCase
 
     public function testSettingsJsonCannotBreakTheAttribute(): void
     {
-        $html = $this->plugin(TestUser::editor(), $this->validRequest(), [], ['embedwidth' => '"><script>'])->renderDialog();
+        PluginHelper::$plugins['content/pdfviewer'] = (object) ['params' => '{"embedwidth":"\\"><script>"}'];
+
+        $html = $this->plugin(TestUser::editor(), $this->validRequest())->renderDialog();
 
         $this->assertStringNotContainsString('"><script>', $html);
-        $this->assertSame('100%', $this->dialogSettings($html)['button']['sizes']['embed']['width']);
+        $this->assertSame('100%', $this->dialogSettings($html)['content']['sizes']['embed']['width']);
     }
 
-    public function testManifestHasButtonSettings(): void
+    public function testManifestHasNoButtonSettings(): void
     {
         $manifest = simplexml_load_file(dirname(__DIR__, 2) . '/editor_button/pdfviewer.xml');
-        $names    = array_map('strval', $manifest->xpath('//config//field/@name'));
 
-        foreach (['viewer', 'style', 'embedwidth', 'embedheight', 'popupwidth', 'popupheight'] as $name) {
-            $this->assertContains($name, $names);
-        }
+        $this->assertSame([], $manifest->xpath('//config'));
     }
 
     public function testAjaxEventAddsResult(): void
