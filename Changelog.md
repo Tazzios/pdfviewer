@@ -1,4 +1,4 @@
-Unreleased
+Unreleased  
 New: pdfimage shows more pages (page=1-2,5) with previous/next buttons and follows width= #60  
 New: pdfimage also works with file= for PDF files on the own site  
 New: the editor button has a searchable list of the jDownloads PDF files  
