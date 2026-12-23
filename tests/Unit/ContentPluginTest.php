@@ -319,7 +319,7 @@ final class ContentPluginTest extends TestCase
     public function testPdfImageNeedsJdownloads(): void
     {
         $this->assertSame(
-            'Only jdownloads PDF files can be converted to image',
+            'The pdfimage viewer needs jdownloadsid= or file= with a PDF file on this site.',
             $this->render('{pdfviewer file=/a.pdf viewer=pdfimage}')
         );
     }

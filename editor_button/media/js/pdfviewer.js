@@ -20,6 +20,14 @@
     return /^\d+(\.\d+)?(px|%)?$/.test(v) ? v : '';
   }
 
+  /**
+   * Pages for pdfimage: a page or a list such as 1-2,5. Anything else is left out.
+   */
+  function pageList(value) {
+    var v = String(value || '').replace(/\s+/g, '');
+    return /^\d+(-\d+)?([,;]\d+(-\d+)?)*$/.test(v) ? v.replace(/;/g, ',') : '';
+  }
+
   var BUILTIN = {
     viewer: 'pdfjs',
     style: 'embed',
@@ -31,7 +39,36 @@
    */
   function normalise(settings) {
     var s = settings || {};
-    return { content: s.content || BUILTIN };
+    return { content: s.content || BUILTIN, siteUrl: s.siteUrl || '' };
+  }
+
+  /**
+   * The chosen viewer. A link is shown with pdf.js, unless pdfimage is chosen for a file on this site.
+   */
+  function viewerFor(v, s) {
+    if (v.source !== 'jdownloads') {
+      return v.viewer === 'pdfimage' && !isExternal(v.file, s.siteUrl) ? 'pdfimage' : 'pdfjs';
+    }
+    return v.viewer === 'default' ? s.content.viewer : v.viewer;
+  }
+
+  /**
+   * A full address, unless it starts with the address of this site: the plugin accepts that.
+   */
+  function isExternal(file, siteUrl) {
+    var f = String(file || '').trim();
+    if (siteUrl && f.toLowerCase().indexOf(siteUrl.toLowerCase()) === 0) {
+      return false;
+    }
+    return /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(f);
+  }
+
+  /**
+   * Every word of the search text must be in the text of the file (title, category, date, file name).
+   */
+  function matches(text, search) {
+    var t = String(text).toLowerCase();
+    return String(search).toLowerCase().split(/\s+/).every(function (word) { return t.indexOf(word) !== -1; });
   }
 
   /**
@@ -39,10 +76,12 @@
    *
    * "default" in the form means the content plugin setting. A parameter is
    * only written to the tag when it differs from that setting, because that is
-   * what the content plugin uses when it is left out.
+   * what the content plugin uses when it is left out. A viewer or style chosen
+   * in the form is always written.
    *
    * @param {object} v         Form values: source, jdownloadsid, file, viewer, style,
-   *                           width, height, linktext, search, phrase, page, zoom, pagemode
+   *                           width, height, linktext, search, phrase, page, navposition,
+   *                           pagenumber, zoom, pagemode
    * @param {object} settings  { content: {...} } with viewer, style and
    *                           sizes.embed/popup.width/height
    * @return {string}
@@ -60,14 +99,13 @@
       }));
     }
 
-    // A link can only be shown with pdf.js
-    var viewer = isJd ? (v.viewer === 'default' ? s.content.viewer : v.viewer) : 'pdfjs';
-    if (viewer !== s.content.viewer) {
+    var viewer = viewerFor(v, s);
+    if (v.viewer !== 'default' || viewer !== s.content.viewer) {
       parts.push('viewer=' + viewer);
     }
 
     var style = v.style === 'default' ? s.content.style : v.style;
-    if (style !== s.content.style) {
+    if (v.style !== 'default') {
       parts.push('style=' + style);
     }
 
@@ -91,6 +129,20 @@
       parts.push('search=' + quoted(search));
       if (v.phrase) {
         parts.push('phrase=true');
+      }
+    } else if (viewer === 'pdfimage') {
+      var list = pageList(v.page);
+      if (list !== '' && list !== '0') {
+        parts.push('page=' + (/[,-]/.test(list) ? '"' + list + '"' : list));
+      }
+      // Buttons and page numbers only exist with more than one page
+      if (/[,-]/.test(list)) {
+        if (v.navposition && v.navposition !== 'default') {
+          parts.push('navposition=' + v.navposition);
+        }
+        if (v.pagenumber && v.pagenumber !== 'default') {
+          parts.push('pagenumber=' + v.pagenumber);
+        }
       }
     } else if (page > 0) {
       parts.push('page=' + page);
@@ -146,6 +198,12 @@
         return;
       }
 
+      // With "reduced motion" templates such as Atum give every change a tiny transition:
+      // the new height is then not there yet when it is read back below
+      if (box.style.setProperty) {
+        box.style.setProperty('transition', 'none', 'important');
+      }
+
       var chrome = box.getBoundingClientRect().height - frame.getBoundingClientRect().height;
       var content = form.getBoundingClientRect().bottom + win.pageYOffset;
       var max = Math.floor(win.parent.innerHeight * 0.96);
@@ -178,12 +236,56 @@
     } catch (e) {
       settings = normalise(null);
     }
+    var paths = root && root.Joomla && root.Joomla.getOptions ? root.Joomla.getOptions('system.paths') : null;
+    settings.siteUrl = (paths && paths.rootFull) || '';
     var lastTitle = '';
+    var defaultOption = $('viewer') ? $('viewer').querySelector('option[value="default"]') : null;
+    var imageOption = $('viewer') ? $('viewer').querySelector('option[value="pdfimage"]') : null;
+    var defaultText = defaultOption ? defaultOption.textContent : '';
+
+    // pdfimage only works for files on this site; "default" names the viewer that will be used
+    function updateViewerOptions() {
+      var v = values();
+      var isFile = v.source !== 'jdownloads';
+      var external = isFile && isExternal(v.file, settings.siteUrl);
+      if (imageOption) {
+        imageOption.disabled = external;
+        if (external && v.viewer === 'pdfimage') {
+          $('viewer').value = 'default';
+        }
+      }
+      if (defaultOption) {
+        defaultOption.textContent = defaultText.replace(settings.content.viewer, isFile ? 'pdfjs' : settings.content.viewer);
+      }
+    }
+
+    function selectedFile() {
+      return form.querySelector('input[name="jdownloadsid"]:checked');
+    }
+
+    // Hides the files that do not match; the selection moves to the first file that is left
+    function filterFiles() {
+      var first = null;
+      var selectedVisible = false;
+      form.querySelectorAll('.pdfviewer-xtd-file').forEach(function (item) {
+        var radio = item.querySelector('input');
+        item.hidden = !matches(item.textContent, val('jdsearch'));
+        if (!item.hidden) {
+          first = first || radio;
+          selectedVisible = selectedVisible || radio.checked;
+        }
+      });
+      if (first && !selectedVisible) {
+        first.checked = true;
+      }
+      show('jdempty', !first);
+      refresh();
+    }
 
     function values() {
       return {
         source: $('source-jd') && $('source-jd').checked ? 'jdownloads' : 'file',
-        jdownloadsid: val('jdownloadsid'),
+        jdownloadsid: selectedFile() ? selectedFile().value : '',
         file: val('file'),
         viewer: val('viewer'),
         style: val('style'),
@@ -193,15 +295,18 @@
         search: val('search'),
         phrase: $('phrase').checked,
         page: val('page'),
+        navposition: val('navposition'),
+        pagenumber: val('pagenumber'),
         zoom: val('zoom'),
         pagemode: val('pagemode'),
       };
     }
 
     function refresh() {
+      updateViewerOptions();
       var v = values();
       var isJd = v.source === 'jdownloads';
-      var viewer = isJd ? (v.viewer === 'default' ? settings.content.viewer : v.viewer) : 'pdfjs';
+      var viewer = viewerFor(v, settings);
       var style = v.style === 'default' ? settings.content.style : v.style;
 
       // Show the default size of this style as placeholder
@@ -212,8 +317,7 @@
 
       // Use the jDownloads title as link text, unless the user typed one
       if (isJd && $('jdownloadsid')) {
-        var select = $('jdownloadsid');
-        var title = select.options[select.selectedIndex] ? select.options[select.selectedIndex].text : '';
+        var title = selectedFile() ? selectedFile().dataset.title : '';
         if ($('linktext').value === '' || $('linktext').value === lastTitle) {
           $('linktext').value = title;
         }
@@ -226,16 +330,27 @@
 
       show('jd-group', isJd);
       show('file-group', !isJd);
-      show('viewer-group', isJd);
       show('size-group', style !== 'new');
       show('linktext-group', style !== 'embed');
       show('search-group', viewer === 'pdfjs');
       show('phrase-group', v.search.trim() !== '');
       show('page-group', viewer !== 'pdfjs' || v.search.trim() === '');
       show('pdfjs-group', viewer === 'pdfjs');
+      show('pdfimage-group', viewer === 'pdfimage' && /[,-]/.test(pageList(v.page)));
+      show('page-hint', viewer === 'pdfimage');
 
       $('preview').textContent = buildTag(values(), settings);
       fitToContent(root, doc);
+    }
+
+    if ($('jdsearch')) {
+      $('jdsearch').addEventListener('input', filterFiles);
+      // Enter in the search field must not insert the tag yet
+      $('jdsearch').addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') {
+          event.preventDefault();
+        }
+      });
     }
 
     form.addEventListener('input', refresh);
@@ -260,7 +375,7 @@
     }
   }
 
-  var api = { buildTag: buildTag, insertInEditor: insertInEditor, initDialog: initDialog, fitToContent: fitToContent };
+  var api = { buildTag: buildTag, matches: matches, insertInEditor: insertInEditor, initDialog: initDialog, fitToContent: fitToContent };
 
   if (typeof module === 'object' && module.exports) {
     module.exports = api;

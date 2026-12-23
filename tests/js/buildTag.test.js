@@ -39,10 +39,21 @@ test('content plugin settings are not repeated in the tag', () => {
   assert.equal(tag, '{pdfviewer jdownloadsid=4 linktext="Read"}');
 });
 
-test('values equal to the content plugin are left out', () => {
+test('default values equal to the content plugin are left out', () => {
   const content = { viewer: 'pdfjs', style: 'popup', sizes: sizes('100%', '800', '900', '700') };
-  const tag = buildTag(form({ file: '/a.pdf', style: 'popup', width: '900', height: '700' }), { content });
+  const tag = buildTag(form({ file: '/a.pdf', width: '900', height: '700' }), { content });
   assert.equal(tag, '{pdfviewer file=/a.pdf}');
+});
+
+test('a chosen viewer and style are written, even when equal to the content plugin', () => {
+  assert.equal(
+    buildTag(form({ file: '/a.pdf', viewer: 'pdfjs', style: 'embed' }), defaults),
+    '{pdfviewer file=/a.pdf viewer=pdfjs style=embed}',
+  );
+  assert.equal(
+    buildTag(form({ file: 'https://example.com/a.pdf', viewer: 'pdfimage' }), defaults),
+    '{pdfviewer file=https://example.com/a.pdf viewer=pdfjs}',
+  );
 });
 
 test('jdownloads file with every pdf.js option', () => {
@@ -50,7 +61,7 @@ test('jdownloads file with every pdf.js option', () => {
     source: 'jdownloads', jdownloadsid: '12', viewer: 'pdfjs', style: 'popup', width: '100%', height: '600',
     linktext: 'Read it', search: 'annual report', phrase: true, page: '4', zoom: 'page-width', pagemode: 'thumbs',
   }), defaults);
-  assert.equal(tag, '{pdfviewer jdownloadsid=12 style=popup height=600 width=100% linktext="Read it" search="annual report" phrase=true zoom=page-width pagemode=thumbs}');
+  assert.equal(tag, '{pdfviewer jdownloadsid=12 viewer=pdfjs style=popup height=600 width=100% linktext="Read it" search="annual report" phrase=true zoom=page-width pagemode=thumbs}');
 });
 
 test('page is used when there is no search', () => {
@@ -141,4 +152,11 @@ test('modal grows for space the template adds below the form', () => {
 test('fitting does nothing outside a modal', () => {
   const { fitToContent } = require(path.join(__dirname, '../../editor_button/media/js/pdfviewer.js'));
   assert.doesNotThrow(() => fitToContent({ frameElement: null }, { querySelector: () => null }));
+});
+
+test('matches: every word of the search', () => {
+  const { matches } = require('../../editor_button/media/js/pdfviewer.js');
+  assert.ok(matches('Annual Report 2026 finance report.pdf', 'report FINANCE'));
+  assert.ok(matches('Annual Report', ''));
+  assert.ok(!matches('Annual Report', 'report 2025'));
 });

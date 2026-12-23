@@ -257,14 +257,15 @@ final class EditorButtonTest extends TestCase
 
         $html = $this->plugin(TestUser::editor(), $this->validRequest())->renderDialog();
 
-        $this->assertStringContainsString('<option value="7">Report &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;</option>', $html);
-        $this->assertStringContainsString('<option value="3">Older file</option>', $html);
+        $this->assertStringContainsString('<span class="pdfviewer-xtd-file-title">Report &lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quotes&quot;</span>', $html);
+        $this->assertMatchesRegularExpression('/value="3"\s+data-title="Older file"/', $html);
         $this->assertStringNotContainsString('<script>alert(1)', $html);
         $this->assertMatchesRegularExpression('/id="pdfviewer-source-jd"[^>]*checked/', $html);
 
         $query = Factory::$database->queries[0];
         $this->assertStringContainsString('`#__jdownloads_files`', $query);
-        $this->assertStringContainsString('`published` = 1', $query);
+        $this->assertStringContainsString('`f.published` = 1', $query);
+        $this->assertStringContainsString("LIKE '%.pdf'", $query);
     }
 
     public function testEditorIdFromRequestIsCleaned(): void

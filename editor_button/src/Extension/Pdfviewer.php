@@ -255,9 +255,9 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     }
 
     /**
-     * Published jDownloads files (newest first), or null when jDownloads is not installed.
+     * Published jDownloads PDF files (newest first), or null when jDownloads is not installed.
      *
-     * @return  array<int, array{id: int, title: string}>|null
+     * @return  array<int, array{id: int, title: string, category: string, date: string, filename: string}>|null
      */
     public function getJdownloadsFiles(): ?array
     {
@@ -267,15 +267,25 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
 
         $db    = $this->getDatabase();
         $query = $db->createQuery()
-            ->select($db->quoteName(['id', 'title']))
-            ->from($db->quoteName('#__jdownloads_files'))
-            ->where($db->quoteName('published') . ' = 1')
-            ->order($db->quoteName('publish_up') . ' DESC');
+            ->select($db->quoteName(['f.id', 'f.title', 'f.url_download', 'f.publish_up']))
+            ->select($db->quoteName('c.title', 'category'))
+            ->from($db->quoteName('#__jdownloads_files', 'f'))
+            ->join('LEFT', $db->quoteName('#__jdownloads_categories', 'c'), $db->quoteName('c.id') . ' = ' . $db->quoteName('f.catid'))
+            ->where($db->quoteName('f.published') . ' = 1')
+            // The viewer can only open PDF files that are stored by jDownloads
+            ->where('LOWER(' . $db->quoteName('f.url_download') . ") LIKE '%.pdf'")
+            ->order($db->quoteName('f.publish_up') . ' DESC');
 
         $files = [];
 
         foreach ((array) $db->setQuery($query)->loadAssocList() as $row) {
-            $files[] = ['id' => (int) $row['id'], 'title' => (string) $row['title']];
+            $files[] = [
+                'id'       => (int) $row['id'],
+                'title'    => (string) $row['title'],
+                'category' => (string) ($row['category'] ?? ''),
+                'date'     => substr((string) ($row['publish_up'] ?? ''), 0, 10),
+                'filename' => (string) ($row['url_download'] ?? ''),
+            ];
         }
 
         return $files;
@@ -285,7 +295,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
      * Settings of the content plugin: what a tag without viewer=, style=,
      * width= or height= will use.
      *
-     * @return  array{viewer: string, style: string, sizes: array}
+     * @return  array{viewer: string, style: string, navposition: string, pagenumber: string, sizes: array}
      */
     public function getContentDefaults(): array
     {
@@ -300,7 +310,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     }
 
     /**
-     * Reads viewer, style and the embed/popup sizes from plugin parameters.
+     * Reads viewer, style, page navigation and the embed/popup sizes from plugin parameters.
      * Unknown or empty values take the built-in defaults.
      */
     private static function normaliseDefaults(Registry $params): array
@@ -308,6 +318,8 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
         $fallback = [
             'viewer' => 'pdfjs',
             'style'  => 'embed',
+            'navposition' => 'top',
+            'pagenumber'  => 'count',
             'sizes'  => [
                 'embed' => ['width' => '100%', 'height' => '800'],
                 'popup' => ['width' => '100%', 'height' => '100%'],
@@ -317,9 +329,14 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
         $viewer = strtolower(trim((string) $params->get('viewer', '')));
         $style  = strtolower(trim((string) $params->get('style', '')));
 
+        $navposition = strtolower(trim((string) $params->get('navposition', '')));
+        $pagenumber  = strtolower(trim((string) $params->get('pagenumber', '')));
+
         $result = [
             'viewer' => \in_array($viewer, ['pdfjs', 'pdfimage'], true) ? $viewer : $fallback['viewer'],
             'style'  => \in_array($style, ['embed', 'popup', 'new'], true) ? $style : $fallback['style'],
+            'navposition' => \in_array($navposition, ['top', 'bottom', 'both'], true) ? $navposition : $fallback['navposition'],
+            'pagenumber'  => \in_array($pagenumber, ['count', 'pdfpage'], true) ? $pagenumber : $fallback['pagenumber'],
             'sizes'  => [],
         ];
 
