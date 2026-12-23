@@ -75,7 +75,7 @@ You can create this custom field for in article or jdownloads. Note, You can not
 Select viewer. Show the full pdf or only one page as an image.
 >viewer=[pdfjs|pdfimage]
 
-Only jdownloads pdf files can be shown as image. When set to pdfimage by default the first page will beshown set page= to show an other page. Warning; Images are created with imagick each time they are asked for (the browser caches them for a day). 
+jDownloads pdf files (jdownloadsid=) and pdf files on your own site (file=/path/file.pdf) can be shown as image, links to other sites can not. A file= pdf is read from disk, so access restrictions of the web server on that file do not apply. When set to pdfimage by default the first page will beshown set page= to show an other page. Warning; Images are created with imagick each time they are asked for (the browser caches them for a day). 
 
 Many viewers on one page: every pdfjs viewer is a complete pdf.js in its own iframe. Embedded viewers are loaded when they come near the screen (loading=lazy) and a viewer in a popup is loaded when the popup is opened for the first time.
 
@@ -85,6 +85,9 @@ Show more pages as image, optional. page= can be a list and ranges, for example 
 The Previous and Next buttons are shown above the image by default. In the plugin settings (Image navigation) they can be above, below or above and below the image, and a tag can overrule that:
 
 >navposition=[top|bottom|both]
+
+Between the buttons "Page 2 of 3" is shown: the position in the shown pages. To show the page number in the PDF instead (with page=1-2,5 the third page is "Page 5"), set Image page number in the plugin settings, or overrule it in a tag:
+>pagenumber=[count|pdfpage]
 
 While the next page is loading the page that is shown stays in place with a loading indicator on top, and a message appears when a page cannot be loaded.
 

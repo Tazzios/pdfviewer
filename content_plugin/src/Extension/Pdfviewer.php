@@ -175,7 +175,12 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
         }
 
         if ($viewer === 'pdfimage') {
-            if ($jdownloadsid === '') {
+            // A jDownloads id, or the path of a pdf file on this site
+            $source = $jdownloadsid !== ''
+                ? (int) $jdownloadsid
+                : static::localPdfPath((string) ($tagparameters['file'] ?? ''), Uri::root(), Uri::root(true));
+
+            if ($source === '') {
                 return Text::_('PLG_CONTENT_PDFVIEWER_IMAGE_NEEDS_JDOWNLOADS');
             }
 
@@ -184,9 +189,10 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             $imageOptions = [
                 'height'      => $tagparameters['height'] ?? '',
                 'navposition' => $this->navigationPosition($tagparameters['navposition'] ?? ''),
+                'pagenumber'  => $this->pageNumbering($tagparameters['pagenumber'] ?? ''),
             ];
 
-            return $this->createPdfImage((int) $jdownloadsid, $page, $height, $width, $style, $linktext, $imageOptions);
+            return $this->createPdfImage($source, $page, $height, $width, $style, $linktext, $imageOptions);
         }
 
         // pdfjs or default
@@ -509,6 +515,51 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     }
 
     /**
+     * The file= value of a tag as path below the site root, or '' when it is not a pdf on this site.
+     * Links to other sites are not accepted: the server does not download files to make an image.
+     */
+    private static function localPdfPath(string $file, string $siteUrl, string $basePath): string
+    {
+        $file = str_replace('%20', ' ', trim(trim($file), '"\''));
+
+        if ($siteUrl !== '' && stripos($file, $siteUrl) === 0) {
+            $file = substr($file, \strlen($siteUrl));
+        } elseif (preg_match('#^(?:[a-z][a-z0-9+.-]*:|//)#i', $file)) {
+            return '';
+        }
+
+        $basePath = rtrim($basePath, '/');
+
+        if ($basePath !== '' && strpos($file, $basePath . '/') === 0) {
+            $file = substr($file, \strlen($basePath));
+        }
+
+        $file = ltrim($file, '/');
+
+        return static::pdfFileBelow(JPATH_ROOT, $file) !== '' ? $file : '';
+    }
+
+    /**
+     * Full path of an existing pdf file inside the folder, or ''. Characters that Imagick reads as
+     * a page number or wildcard are not accepted.
+     */
+    private static function pdfFileBelow(string $root, string $relative): string
+    {
+        if (!preg_match('/^[^\[\]*?\x00]+\.pdf$/i', $relative)) {
+            return '';
+        }
+
+        $root = realpath($root);
+        $file = $root === false ? false : realpath($root . '/' . $relative);
+
+        if ($file === false || strpos($file, $root . \DIRECTORY_SEPARATOR) !== 0 || !is_file($file)) {
+            return '';
+        }
+
+        return $file;
+    }
+
+    /**
      * Path of a jDownloads file on the server, built from its category tree.
      */
     private function jdownloadsFilePath(int $fileId, bool $checkAccess = false): string
@@ -617,32 +668,35 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
      * Signature that binds an image request to one file, page and width. Only the plugin can make it
      * (it uses the secret of the site), so a visitor can only ask for what an article contains.
      */
-    private function imageToken(int $fileId, int $pageIndex, int $imageWidth): string
+    private function imageToken(int|string $source, int $pageIndex, int $imageWidth): string
     {
         $secret = (string) $this->getApplication()->get('secret');
 
-        return hash_hmac('sha256', 'pdfimage|' . $fileId . '|' . $pageIndex . '|' . $imageWidth, $secret);
+        // A jDownloads id, or "file:" and the path, so one can not be used as the other
+        $key = \is_int($source) ? (string) $source : 'file:' . $source;
+
+        return hash_hmac('sha256', 'pdfimage|' . $key . '|' . $pageIndex . '|' . $imageWidth, $secret);
     }
 
-    private function isValidImageRequest(int $fileId, int $pageIndex, int $imageWidth, string $token): bool
+    private function isValidImageRequest(int|string $source, int $pageIndex, int $imageWidth, string $token): bool
     {
-        return $fileId > 0
+        return (\is_int($source) ? $source > 0 : $source !== '')
             && $pageIndex >= 0 && $pageIndex < 1000
             && $imageWidth >= 100 && $imageWidth <= 2400
-            && hash_equals($this->imageToken($fileId, $pageIndex, $imageWidth), $token);
+            && hash_equals($this->imageToken($source, $pageIndex, $imageWidth), $token);
     }
 
-    private function imageUrl(int $fileId, int $pageIndex, int $imageWidth): string
+    private function imageUrl(int|string $source, int $pageIndex, int $imageWidth): string
     {
         return Uri::base() . 'index.php?' . http_build_query([
             'option' => 'com_ajax',
             'plugin' => 'pdfviewer',
             'group'  => 'content',
             'format' => 'raw',
-            'id'     => $fileId,
+            (\is_int($source) ? 'id' : 'file') => $source,
             'page'   => $pageIndex,
             'width'  => $imageWidth,
-            'token'  => $this->imageToken($fileId, $pageIndex, $imageWidth),
+            'token'  => $this->imageToken($source, $pageIndex, $imageWidth),
         ], '', '&amp;');
     }
 
@@ -655,14 +709,17 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
         $app   = $this->getApplication();
         $input = $app->getInput();
 
-        $fileId = $input->getInt('id');
+        $file   = $input->getString('file', '');
+        $source = $file !== '' ? $file : $input->getInt('id');
         $page   = $input->getInt('page');
         $width  = $input->getInt('width');
         $token  = $input->getString('token', '');
         $image  = '';
 
-        if ($this->isValidImageRequest($fileId, $page, $width, $token) && class_exists('Imagick')) {
-            $filelink = $this->jdownloadsFilePath($fileId, true);
+        if ($this->isValidImageRequest($source, $page, $width, $token) && class_exists('Imagick')) {
+            $filelink = \is_int($source)
+                ? $this->jdownloadsFilePath($source, true)
+                : static::pdfFileBelow(JPATH_ROOT, $source);
 
             if ($filelink !== '') {
                 try {
@@ -723,18 +780,40 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     }
 
     /**
+     * Which number is shown between the buttons: the tag parameter, else the plugin setting. "count" is the
+     * position in the shown pages (Page 2 of 3), "pdfpage" is the page number in the pdf (Page 5)
+     */
+    private function pageNumbering($tagValue): string
+    {
+        $value = strtolower(trim((string) $tagValue, " \t\n\r\0\x0B\"'"));
+
+        if ($value !== 'count' && $value !== 'pdfpage') {
+            $value = strtolower((string) $this->params->get('pagenumber', 'count'));
+        }
+
+        return $value === 'pdfpage' ? 'pdfpage' : 'count';
+    }
+
+    /**
      * Pages one at a time with previous/next buttons. The page that is shown stays in place while the next
      * one loads, with a loading indicator on top, so the layout does not jump.
      */
-    private static function imageNavigation(array $urls, string $imgStyle, string $position = 'top'): string
-    {
-        $id       = 'pdfimg' . ++self::$instance;
-        $controls = static function (string $margin) {
+    private static function imageNavigation(
+        array $urls,
+        string $imgStyle,
+        string $position = 'top',
+        array $pdfPages = []
+    ): string {
+        $id = 'pdfimg' . ++self::$instance;
+
+        // With page numbers of the pdf the status is "Page 5", otherwise "Page 2 of 3"
+        $status   = $pdfPages !== [] ? 'PLG_CONTENT_PDFVIEWER_PAGE_X' : 'PLG_CONTENT_PDFVIEWER_PAGE_X_OF_Y';
+        $controls = static function (string $margin) use ($status) {
             return '<div class="pdfimage_nav_controls" style="text-align:center;' . $margin . '">'
                 . '<button type="button" class="btn btn-secondary btn-sm pdfimage_prev">'
                 . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_PREVIOUS')) . '</button> '
                 . '<span class="pdfimage_status" data-template="'
-                . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_PAGE_X_OF_Y')) . '"></span> '
+                . static::escape(Text::_($status)) . '"></span> '
                 . '<button type="button" class="btn btn-secondary btn-sm pdfimage_next">'
                 . static::escape(Text::_('PLG_CONTENT_PDFVIEWER_NEXT')) . '</button></div>';
         };
@@ -745,7 +824,9 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
 
         foreach ($urls as $index => $url) {
             $html .= '<img class="pdfimage_page" alt="" ' . ($index === 0 ? 'src="' . $url . '"' : 'hidden')
-                . ' data-src="' . $url . '" style="' . $imgStyle . '">';
+                . ' data-src="' . $url . '"'
+                . (isset($pdfPages[$index]) ? ' data-page="' . ($pdfPages[$index] + 1) . '"' : '')
+                . ' style="' . $imgStyle . '">';
         }
 
         $html .= '<div class="pdfimage_loading" role="status" style="display:none;position:absolute;top:0;right:0;'
@@ -763,7 +844,8 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             . 's=r.querySelectorAll(".pdfimage_status"),b=r.querySelectorAll(".pdfimage_prev"),'
             . 'n=r.querySelectorAll(".pdfimage_next"),l=r.querySelector(".pdfimage_loading"),'
             . 'e=r.querySelector(".pdfimage_error"),g=r.querySelector(".pdfimage_stage"),c=0,w=false;'
-            . 'function ui(){var i,t=s[0].getAttribute("data-template").replace("%d",c+1).replace("%d",p.length);'
+            . 'function ui(){var i,t=s[0].getAttribute("data-template").replace("%d",p[c].getAttribute("data-page")||c+1)'
+            . '.replace("%d",p.length);'
             . 'for(i=0;i<p.length;i++){p[i].hidden=i!==c;}'
             . 'for(i=0;i<s.length;i++){s[i].textContent=t;}'
             . 'for(i=0;i<b.length;i++){b[i].disabled=w||c===0;n[i].disabled=w||c===p.length-1;}'
@@ -786,10 +868,11 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
     /**
      * Render PDF pages as images (requires Imagick and jDownloads)
      *
-     * @param array $options height (only when set in the tag) and navposition (top, bottom or both)
+     * @param array $options height (only when set in the tag), navposition (top, bottom or both)
+     *                       and pagenumber (count or pdfpage)
      */
     private function createPdfImage(
-        int $fileId,
+        int|string $source,
         $pagelist,
         $height,
         $width,
@@ -801,7 +884,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             return Text::_('PLG_CONTENT_PDFVIEWER_IMAGE_NEEDS_IMAGICK');
         }
 
-        return $this->pdfImageHtml($fileId, static::parsePageList($pagelist), $height, $width, $style, $linktext, $options);
+        return $this->pdfImageHtml($source, static::parsePageList($pagelist), $height, $width, $style, $linktext, $options);
     }
 
     /**
@@ -810,7 +893,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
      * @param int[] $pages page indexes, counting from 0
      */
     private function pdfImageHtml(
-        int $fileId,
+        int|string $source,
         array $pages,
         $height,
         $width,
@@ -827,18 +910,21 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             1240,
             1000
         );
-        $urls       = array_map(fn ($page) => $this->imageUrl($fileId, $page, $imageWidth), $pages);
+        $urls       = array_map(fn ($page) => $this->imageUrl($source, $page, $imageWidth), $pages);
 
         $imgTag = static function (string $url, string $imgStyle, string $class = '') {
             return '<img src="' . $url . '" alt="" style="' . $imgStyle . '"'
                 . ($class !== '' ? ' class="' . $class . '"' : '') . '>';
         };
 
+        // Only filled when the page numbers of the pdf are shown instead of the position
+        $pdfPages = ($options['pagenumber'] ?? 'count') === 'pdfpage' ? $pages : [];
+
         if ($style === 'embed') {
             $imgStyle = static::imageEmbedStyle($width, $options['height'] ?? '');
 
             if (\count($urls) > 1) {
-                return static::imageNavigation($urls, $imgStyle, $options['navposition'] ?? 'top');
+                return static::imageNavigation($urls, $imgStyle, $options['navposition'] ?? 'top', $pdfPages);
             }
 
             return $imgTag($urls[0], $imgStyle, 'pdfimage_embed_image');
@@ -855,7 +941,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
                 . 'max-height:calc(' . static::popupSize($height, 'vh', 90) . ' - ' . $room . ');'
                 . 'max-height:calc(' . static::popupSize($height, 'dvh', 90) . ' - ' . $room . ');';
             $body     = \count($urls) > 1
-                ? static::imageNavigation($urls, $imgStyle, $position)
+                ? static::imageNavigation($urls, $imgStyle, $position, $pdfPages)
                 : $imgTag($urls[0], $imgStyle);
 
             // The popup is as large as the popup settings and its body scrolls

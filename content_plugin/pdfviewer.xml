@@ -45,6 +45,10 @@
 					<option value="bottom">PLG_CONTENT_PDFVIEWER_OPTION_NAV_BOTTOM</option>
 					<option value="both">PLG_CONTENT_PDFVIEWER_OPTION_NAV_BOTH</option>
 				</field>
+				<field name="pagenumber" type="list" default="count" label="PLG_CONTENT_PDFVIEWER_FIELD_PAGENUMBER_LABEL" description="PLG_CONTENT_PDFVIEWER_FIELD_PAGENUMBER_DESC">
+					<option value="count">PLG_CONTENT_PDFVIEWER_OPTION_PAGENUMBER_COUNT</option>
+					<option value="pdfpage">PLG_CONTENT_PDFVIEWER_OPTION_PAGENUMBER_PDFPAGE</option>
+				</field>
 				<field name="debug" type="radio" default="0" label="PLG_CONTENT_PDFVIEWER_FIELD_DEBUG_LABEL" layout="joomla.form.field.radio.switcher">
 					<option value="0">JOFF</option>
 					<option value="1">JON</option>

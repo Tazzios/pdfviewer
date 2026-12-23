@@ -51,6 +51,62 @@
     min-width: 0;
 }
 
+/* jDownloads files: a scrolling list with two lines per file */
+.pdfviewer-xtd-files {
+    max-height: 17rem;
+    margin-top: .5rem;
+    overflow-y: auto;
+    border: 1px solid var(--border-color, #dee2e6);
+    border-radius: .25rem;
+}
+
+.pdfviewer-xtd-file {
+    position: relative;
+    display: block;
+    margin: 0;
+    padding: .35rem .75rem;
+    cursor: pointer;
+    overflow-wrap: anywhere;
+}
+
+.pdfviewer-xtd-file + .pdfviewer-xtd-file {
+    border-top: 1px solid var(--border-color, #dee2e6);
+}
+
+/* The radio button stays usable with the keyboard, the row shows the selection */
+.pdfviewer-xtd-file input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.pdfviewer-xtd-file span {
+    display: block;
+}
+
+.pdfviewer-xtd-file-title {
+    font-weight: 700;
+}
+
+.pdfviewer-xtd-file-meta {
+    font-size: .8em;
+    opacity: .75;
+}
+
+.pdfviewer-xtd-file:hover {
+    background: rgba(13, 110, 253, .08);
+}
+
+.pdfviewer-xtd-file:has(input:checked) {
+    background: rgba(13, 110, 253, .18);
+    box-shadow: inset 3px 0 0 #0d6efd;
+}
+
+.pdfviewer-xtd-file:focus-within {
+    outline: 2px solid #0d6efd;
+    outline-offset: -2px;
+}
+
 /* Width and height next to each other */
 .pdfviewer-xtd-pair {
     display: grid;
