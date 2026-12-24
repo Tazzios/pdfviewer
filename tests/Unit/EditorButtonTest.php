@@ -297,7 +297,7 @@ final class EditorButtonTest extends TestCase
 
         $this->assertStringContainsString('default (pdfimage)', $html);
         $this->assertStringContainsString('default (popup)', $html);
-        $this->assertSame(['content'], array_keys($this->dialogSettings($html)));
+        $this->assertSame(['content', 'copyDefaults'], array_keys($this->dialogSettings($html)));
     }
 
     public function testContentPluginSettingsAreGivenToTheScript(): void
@@ -335,11 +335,23 @@ final class EditorButtonTest extends TestCase
         $this->assertSame('100%', $this->dialogSettings($html)['content']['sizes']['embed']['width']);
     }
 
-    public function testManifestHasNoButtonSettings(): void
+    public function testManifestHasOneButtonSetting(): void
     {
         $manifest = simplexml_load_file(dirname(__DIR__, 2) . '/editor_button/pdfviewer.xml');
 
-        $this->assertSame([], $manifest->xpath('//config'));
+        $this->assertSame(['copydefaults'], array_map('strval', $manifest->xpath('//config//field/@name')));
+    }
+
+    public function testCopyDefaultsSettingIsGivenToTheScript(): void
+    {
+        PluginHelper::$plugins['content/pdfviewer'] = (object) ['params' => '{"linktext":"Open"}'];
+
+        $settings = $this->dialogSettings($this->plugin(TestUser::editor(), $this->validRequest())->renderDialog());
+        $this->assertFalse($settings['copyDefaults']);
+        $this->assertSame('Open', $settings['content']['linktext']);
+
+        $plugin = $this->plugin(TestUser::editor(), $this->validRequest(), [], ['copydefaults' => '1']);
+        $this->assertTrue($this->dialogSettings($plugin->renderDialog())['copyDefaults']);
     }
 
     public function testAjaxEventAddsResult(): void

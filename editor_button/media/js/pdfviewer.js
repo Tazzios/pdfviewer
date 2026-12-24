@@ -39,7 +39,7 @@
    */
   function normalise(settings) {
     var s = settings || {};
-    return { content: s.content || BUILTIN, siteUrl: s.siteUrl || '' };
+    return { content: s.content || BUILTIN, copyDefaults: !!s.copyDefaults, siteUrl: s.siteUrl || '' };
   }
 
   /**
@@ -77,7 +77,9 @@
    * "default" in the form means the content plugin setting. A parameter is
    * only written to the tag when it differs from that setting, because that is
    * what the content plugin uses when it is left out. A viewer or style chosen
-   * in the form is always written.
+   * in the form is always written. With settings.copyDefaults the content plugin
+   * settings that apply are written too, so later changes of those settings do
+   * not change the article.
    *
    * @param {object} v         Form values: source, jdownloadsid, file, viewer, style,
    *                           width, height, linktext, search, phrase, page, navposition,
@@ -100,26 +102,35 @@
     }
 
     var viewer = viewerFor(v, s);
-    if (v.viewer !== 'default' || viewer !== s.content.viewer) {
+    if (s.copyDefaults || v.viewer !== 'default' || viewer !== s.content.viewer) {
       parts.push('viewer=' + viewer);
     }
 
     var style = v.style === 'default' ? s.content.style : v.style;
-    if (v.style !== 'default') {
+    if (s.copyDefaults || v.style !== 'default') {
       parts.push('style=' + style);
     }
 
     if (style !== 'new') {
       ['height', 'width'].forEach(function (dimension) {
         var value = size(v[dimension]);
-        if (value && value !== s.content.sizes[style][dimension]) {
+        if (s.copyDefaults) {
+          value = value || size(s.content.sizes[style][dimension]);
+        } else if (value === s.content.sizes[style][dimension]) {
+          value = '';
+        }
+        if (value) {
           parts.push(dimension + '=' + value);
         }
       });
     }
 
-    if (style !== 'embed' && String(v.linktext || '').trim() !== '') {
-      parts.push('linktext=' + quoted(v.linktext));
+    var linktext = String(v.linktext || '').trim();
+    if (linktext === '' && s.copyDefaults) {
+      linktext = String(s.content.linktext || '').trim();
+    }
+    if (style !== 'embed' && linktext !== '') {
+      parts.push('linktext=' + quoted(linktext));
     }
 
     var search = viewer === 'pdfjs' ? String(v.search || '').trim() : '';
@@ -137,12 +148,12 @@
       }
       // Buttons and page numbers only exist with more than one page
       if (/[,-]/.test(list)) {
-        if (v.navposition && v.navposition !== 'default') {
-          parts.push('navposition=' + v.navposition);
-        }
-        if (v.pagenumber && v.pagenumber !== 'default') {
-          parts.push('pagenumber=' + v.pagenumber);
-        }
+        ['navposition', 'pagenumber'].forEach(function (name) {
+          var value = v[name] && v[name] !== 'default' ? v[name] : (s.copyDefaults && s.content[name]);
+          if (value) {
+            parts.push(name + '=' + value);
+          }
+        });
       }
     } else if (page > 0) {
       parts.push('page=' + page);

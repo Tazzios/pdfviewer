@@ -160,3 +160,25 @@ test('matches: every word of the search', () => {
   assert.ok(matches('Annual Report', ''));
   assert.ok(!matches('Annual Report', 'report 2025'));
 });
+
+test('copyDefaults writes the content plugin settings in the tag', () => {
+  const content = {
+    viewer: 'pdfimage', style: 'popup', navposition: 'both', pagenumber: 'pdfpage', linktext: 'Read, now',
+    sizes: sizes('100%', '800', '90%', '600'),
+  };
+  const settings = { content, copyDefaults: true };
+  const jd = { source: 'jdownloads', jdownloadsid: '4' };
+  assert.equal(
+    buildTag(form({ ...jd, page: '1-2' }), settings),
+    '{pdfviewer jdownloadsid=4 viewer=pdfimage style=popup height=600 width=90% linktext="Read now" page="1-2" navposition=both pagenumber=pdfpage}',
+  );
+  // Only what applies: no link text for embed, no size for a new window, no navigation for one page
+  assert.equal(
+    buildTag(form({ ...jd, style: 'embed', width: '50%' }), settings),
+    '{pdfviewer jdownloadsid=4 viewer=pdfimage style=embed height=800 width=50%}',
+  );
+  assert.equal(
+    buildTag(form({ ...jd, style: 'new', linktext: 'Mine' }), settings),
+    '{pdfviewer jdownloadsid=4 viewer=pdfimage style=new linktext="Mine"}',
+  );
+});

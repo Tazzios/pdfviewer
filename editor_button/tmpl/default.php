@@ -8,7 +8,8 @@
  *
  * @var  array  $displayData  editor, jdownloadsFiles (array|null),
  *                            content (content plugin settings: viewer, style,
- *                            navposition, pagenumber and sizes)
+ *                            navposition, pagenumber, sizes and linktext) and
+ *                            copyDefaults (bool, button setting)
  */
 
 \defined('_JEXEC') or die;
@@ -21,7 +22,7 @@ $editor   = $displayData['editor'];
 $files    = $displayData['jdownloadsFiles'];
 $content  = $displayData['content'];
 $settings = json_encode(
-    ['content' => $content],
+    ['content' => $content, 'copyDefaults' => $displayData['copyDefaults']],
     JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
 );
 $hasJd    = is_array($files) && count($files) > 0;
