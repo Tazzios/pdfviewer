@@ -7,6 +7,7 @@ Change: pdf.js viewers outside the screen or in a closed popup are loaded when n
 Fix: editor button dialog became too high when animations are turned off  
 Change: added PHP CS Fixer (PSR-12) with composer cs-check/cs-fix and a GitHub workflow  
 Change: the editor button has no own settings anymore, the dialog uses the settings of the content plugin  
+New: editor button setting to save the default values in the tag, so later changes of the content plugin settings do not change the article  
 
 V1.6.3 November 2026  
 Fix: editor button dialog looked broken in the frontend with site templates that do not style Joomla dialogs (e.g. Gantry) #56  

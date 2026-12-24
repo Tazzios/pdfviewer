@@ -166,6 +166,7 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             'editor'          => preg_replace('#[^A-Z0-9\-\_\[\]]#i', '', (string) $input->getCmd('e_name', '')),
             'jdownloadsFiles' => $this->getJdownloadsFiles(),
             'content'         => $this->getContentDefaults(),
+            'copyDefaults'    => (bool) $this->params->get('copydefaults', 0),
         ];
 
         $app->getDocument()->getWebAssetManager()
@@ -306,7 +307,8 @@ final class Pdfviewer extends CMSPlugin implements SubscriberInterface, Database
             $params = $plugin->params instanceof Registry ? $plugin->params : new Registry($plugin->params);
         }
 
-        return static::normaliseDefaults($params);
+        // The link text is free text, the content plugin has no fallback for it
+        return static::normaliseDefaults($params) + ['linktext' => trim((string) $params->get('linktext', ''))];
     }
 
     /**
