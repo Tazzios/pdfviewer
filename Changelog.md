@@ -6,7 +6,7 @@ Change: pdfimage images are loaded when shown and the popup fits the screen #60
 Change: pdf.js viewers outside the screen or in a closed popup are loaded when needed  
 Fix: editor button dialog became too high when animations are turned off  
 Change: added PHP CS Fixer (PSR-12) with composer cs-check/cs-fix and a GitHub workflow  
-Change: the editor button has no own settings anymore, the dialog uses the settings of the content plugin  
+Change: Removed editor button settings, the default settings of the content plugin will be used.  
 New: editor button setting to save the default values in the tag, so later changes of the content plugin settings do not change the article  
 
 V1.6.3 November 2026  
